@@ -1,0 +1,45 @@
+# Slack: auto-save TikToks posted in #newsroom
+
+When someone posts a TikTok link in #newsroom, TikTok Saver starts a job for it (caption + credit,
+Instagram handle taken from the message if it's mentioned) and sends Dylan a push notification.
+The bot only reads channels it's invited to, and never posts anything.
+
+## 1. Create the Slack app (from this manifest)
+api.slack.com/apps → **Create New App** → **From a manifest** → pick the workspace → paste:
+
+```yaml
+display_information:
+  name: TikTok Saver
+  description: Saves TikToks posted in #newsroom to TikTok Saver.
+  background_color: "#000000"
+features:
+  bot_user:
+    display_name: TikTok Saver
+    always_online: false
+oauth_config:
+  scopes:
+    bot:
+      - channels:history
+      - groups:history
+settings:
+  event_subscriptions:
+    request_url: https://tiktok-saver.dnijankin.workers.dev/slack/events
+    bot_events:
+      - message.channels
+      - message.groups
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
+```
+
+→ **Create**. Then **Install to Workspace** → **Allow** (some workspaces need an admin to approve).
+
+## 2. Give Cloudflare the signing secret
+In the Slack app: **Basic Information → App Credentials → Signing Secret → Show**, copy it.
+Cloudflare → tiktok-saver → Settings → Variables and Secrets → add Secret `SLACK_SIGNING_SECRET`.
+(Optional: `SLACK_CHANNEL_ID` to only accept one channel; `SLACK_ACCOUNT` to change the caption voice from `newyorkers`.)
+
+## 3. Invite the bot to the channel
+In #newsroom: `/invite @TikTok Saver`
+
+Check: `GET /api/health` shows `"slack": true`.

@@ -29,6 +29,15 @@ export class Jobs extends DurableObject {
   }
 
   async create(input) {
+    if (input.dedupe) {
+      // Slack can deliver the same post twice; skip a link that already came in today.
+      const order = ((await this.ctx.storage.get("order")) || []).slice(0, 20);
+      const recent = await this.ctx.storage.get(order.map((id) => "job:" + id));
+      for (const j of recent.values()) {
+        if (j && j.input && j.input.url === input.url && Date.now() - j.createdAt < 24 * 3600 * 1000) return this.view(j);
+      }
+      delete input.dedupe;
+    }
     const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const job = { id, status: "working", input, createdAt: Date.now() };
     await this.ctx.storage.put("job:" + id, job);
@@ -44,7 +53,7 @@ export class Jobs extends DurableObject {
   view(job) {
     if (!job) return null;
     const { input, ...rest } = job;
-    return { ...rest, url: input && input.url, account: input && input.account };
+    return { ...rest, url: input && input.url, account: input && input.account, source: (input && input.source) || "app" };
   }
 
   async get(id) {
@@ -85,9 +94,10 @@ export class Jobs extends DurableObject {
     const list = Object.values(subs);
     if (!list.length) return;
     const r = job.result || {};
-    const who = r.instagram ? "@" + r.instagram : r.tiktok ? "@" + r.tiktok + " (TikTok)" : "the video";
+    const who = r.instagram ? "@" + r.instagram : r.tiktok ? "tt/" + r.tiktok : "the video";
+    const slack = job.input && job.input.source === "slack";
     const payload = job.status === "done"
-      ? { title: "Caption ready ✅", body: `Credit: ${who}. Tap to copy it and save the video.`, url: "/?job=" + job.id, tag: job.id }
+      ? { title: slack ? "New TikTok from #newsroom ✅" : "Caption ready ✅", body: `Credit: ${who}. Tap to copy the caption and download the video.`, url: "/?job=" + job.id, tag: job.id }
       : { title: "TikTok Saver couldn't finish", body: job.error || "Something went wrong.", url: "/?job=" + job.id, tag: job.id };
     const vapid = await this.vapid();
     const subject = this.env.PUSH_SUBJECT || "https://tiktok-saver.dnijankin.workers.dev";

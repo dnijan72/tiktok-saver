@@ -1,5 +1,6 @@
 import { getPost, fetchVideo, diagnose, UserError } from "./tiktok.js";
 import { info } from "./info.js";
+import { handleSlack } from "./slack.js";
 import { PAGE } from "./page.js";
 import { ICONS, MANIFEST, SERVICE_WORKER } from "./assets.js";
 
@@ -68,12 +69,16 @@ export default {
     if (request.method === "GET" && url.pathname === "/sw.js") {
       return new Response(SERVICE_WORKER, { headers: { "content-type": "text/javascript", "cache-control": "no-cache" } });
     }
+    if (request.method === "POST" && url.pathname === "/slack/events") {
+      if (!env.JOBS) return json({ ok: false, error: "Background jobs aren't set up." }, 500);
+      return handleSlack(request, env, (input) => jobsStub(env).create(input));
+    }
     if (request.method === "GET" && url.pathname === "/api/diag") {
       if (!url.searchParams.get("url")) return json({ ok: false, error: "Add ?url=<tiktok link>" }, 400);
       return json(await diagnose(url.searchParams.get("url")));
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN });
+      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN, slack: !!env.SLACK_SIGNING_SECRET });
     }
 
     if (request.method === "GET" && url.pathname === "/api/push-key") {

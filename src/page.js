@@ -217,9 +217,9 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
       const box=$("recent"); box.innerHTML="";
       j.jobs.forEach(job=>{
         const b=document.createElement("button"); b.type="button"; b.className="item";
-        const res=job.result||{}; const who=res.instagram?"@"+res.instagram:res.tiktok?"@"+res.tiktok:(job.url||"").split("//").pop().replace("www.","").slice(0,32);
+        const res=job.result||{}; const who=res.instagram?"@"+res.instagram:res.tiktok?"tt/"+res.tiktok:(job.url||"").split("//").pop().replace("www.","").slice(0,32);
         const t=new Date(job.createdAt).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
-        b.innerHTML='<span><span class="dot '+esc(job.status)+'"></span><span class="who">'+esc(who)+'</span></span><span class="when">'+esc(t)+'</span>';
+        b.innerHTML='<span><span class="dot '+esc(job.status)+'"></span><span class="who">'+esc(who)+'</span>'+(job.source==="slack"?' <span class="tag ok">#newsroom</span>':'')+'</span><span class="when">'+esc(t)+'</span>';
         b.onclick=()=>{ try{ history.replaceState(null,"","/?job="+job.id); }catch(e){} $("result").hidden=true; window.scrollTo(0,0); watch(job.id); };
         box.appendChild(b);
       });
