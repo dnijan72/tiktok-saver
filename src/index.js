@@ -78,7 +78,7 @@ export default {
       return json(await diagnose(url.searchParams.get("url")));
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN, slack: !!env.SLACK_SIGNING_SECRET });
+      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN, slack: !!env.SLACK_SIGNING_SECRET, slackReplies: !!env.SLACK_BOT_TOKEN });
     }
 
     if (request.method === "GET" && url.pathname === "/api/push-key") {
