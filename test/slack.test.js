@@ -55,3 +55,35 @@ test("checks Slack's signature and queues jobs", async () => {
   assert.equal(created[0].dedupe, true);
   assert.ok(await slackSignatureOk(SECRET, (await sign("x")).ts, "x", (await sign("x")).sig));
 });
+
+test("uploads the video into the original thread with the caption", async () => {
+  const { replyWithVideo, replyText } = await import("../src/slack.js");
+  const calls = [];
+  const fake = async (url, init) => {
+    calls.push({ url, init });
+    if (url.endsWith("files.getUploadURLExternal")) return new Response(JSON.stringify({ ok: true, upload_url: "https://files.slack.com/upload/v1/abc", file_id: "F1" }));
+    if (url.startsWith("https://files.slack.com/upload")) return new Response("OK - 3", { status: 200 });
+    if (url.endsWith("files.completeUploadExternal")) return new Response(JSON.stringify({ ok: true, files: [{ id: "F1" }] }));
+    if (url.endsWith("chat.postMessage")) return new Response(JSON.stringify({ ok: true }));
+    return new Response(JSON.stringify({ ok: false, error: "unknown" }));
+  };
+  const env = { SLACK_BOT_TOKEN: "xoxb-test" };
+  const where = { channel: "C123", ts: "1735420000.000100" };
+  await replyWithVideo(env, where, new Uint8Array([1, 2, 3]), "tiktok-a-1.mp4", "Caption\n\n🎥: @dee.shoots", fake);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].init.headers.Authorization, "Bearer xoxb-test");
+  assert.equal(String(calls[0].init.body), "filename=tiktok-a-1.mp4&length=3");
+  const done = JSON.parse(calls[2].init.body);
+  assert.deepEqual(done, { files: [{ id: "F1", title: "tiktok-a-1.mp4" }], channel_id: "C123", thread_ts: "1735420000.000100", initial_comment: "Caption\n\n🎥: @dee.shoots" });
+  await replyText(env, where, "hi", fake);
+  assert.equal(JSON.parse(calls[3].init.body).thread_ts, "1735420000.000100");
+  const bad = async () => new Response(JSON.stringify({ ok: false, error: "missing_scope" }));
+  await assert.rejects(replyText(env, where, "x", bad), /missing_scope/);
+});
+
+test("Slack jobs remember the thread to reply in", () => {
+  const j = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "111.222", text: "<https://www.tiktok.com/@a/video/1>" } }, {});
+  assert.deepEqual(j[0].slack, { channel: "C9", ts: "111.222" });
+  const t = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "333.444", thread_ts: "111.222", text: "<https://www.tiktok.com/@a/video/2>" } }, {});
+  assert.deepEqual(t[0].slack, { channel: "C9", ts: "111.222" });
+});

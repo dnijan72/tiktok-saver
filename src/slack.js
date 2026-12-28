@@ -40,7 +40,8 @@ export function jobsFromEvent(payload, env) {
   let rest = String(ev.text || "").replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1");
   for (const l of links) rest = rest.split(l).join(" ");
   const instagram = rest.includes("@") || /\b(ig|insta|instagram)\b/i.test(rest) ? manualInstagram(rest) || "" : "";
-  return links.map((url) => ({ url, account: env.SLACK_ACCOUNT || "newyorkers", instagram, source: "slack", note: "" }));
+  const slack = { channel: ev.channel, ts: ev.thread_ts || ev.ts };
+  return links.map((url) => ({ url, account: env.SLACK_ACCOUNT || "newyorkers", instagram, source: "slack", note: "", slack }));
 }
 
 // Returns a Response. Slack needs an answer within 3 seconds, so jobs are only queued here.
@@ -66,4 +67,38 @@ export async function handleSlack(request, env, createJob) {
     await createJob({ ...input, dedupe: true });
   }
   return new Response("ok");
+}
+
+// ---- Replying in the thread with the saved video ----
+
+async function slackApi(env, method, body, fetchImpl = fetch) {
+  const isForm = body instanceof URLSearchParams;
+  const res = await fetchImpl("https://slack.com/api/" + method, {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + env.SLACK_BOT_TOKEN,
+      "Content-Type": isForm ? "application/x-www-form-urlencoded" : "application/json; charset=utf-8",
+    },
+    body: isForm ? body : JSON.stringify(body),
+  });
+  const j = await res.json().catch(() => ({ ok: false, error: "HTTP " + res.status }));
+  if (!j.ok) throw new Error("Slack " + method + ": " + (j.error || "failed"));
+  return j;
+}
+
+export async function replyText(env, where, text, fetchImpl = fetch) {
+  return slackApi(env, "chat.postMessage", { channel: where.channel, thread_ts: where.ts, text, unfurl_links: false }, fetchImpl);
+}
+
+// Upload the mp4 into the thread, with the caption as the message text.
+export async function replyWithVideo(env, where, bytes, filename, caption, fetchImpl = fetch) {
+  const start = await slackApi(env, "files.getUploadURLExternal", new URLSearchParams({ filename, length: String(bytes.length) }), fetchImpl);
+  const up = await fetchImpl(start.upload_url, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: bytes });
+  if (!up.ok) throw new Error("Slack upload: HTTP " + up.status);
+  return slackApi(env, "files.completeUploadExternal", {
+    files: [{ id: start.file_id, title: filename }],
+    channel_id: where.channel,
+    thread_ts: where.ts,
+    initial_comment: caption,
+  }, fetchImpl);
 }

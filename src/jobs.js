@@ -1,6 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import { info } from "./info.js";
 import { makeVapidKeys, sendPush } from "./push.js";
+import { getPost, fetchVideo } from "./tiktok.js";
+import { replyWithVideo, replyText } from "./slack.js";
 
 const KEEP_JOBS = 40;
 
@@ -86,6 +88,37 @@ export class Jobs extends DurableObject {
       job.finishedAt = Date.now();
       await this.ctx.storage.put("job:" + id, job);
       await this.notify(job);
+      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN) {
+        job.slackReply = await this.replyInSlack(job);
+        await this.ctx.storage.put("job:" + id, job);
+      }
+    }
+  }
+
+  // Post the video and caption back in the #newsroom thread it came from.
+  async replyInSlack(job) {
+    const where = job.input.slack;
+    try {
+      if (job.status !== "done") {
+        await replyText(this.env, where, "Couldn't save this one: " + (job.error || "something went wrong."));
+        return "error posted";
+      }
+      const r = job.result || {};
+      const caption = r.full || r.credit || "";
+      try {
+        const post = await getPost(job.input.url);
+        const bytes = await fetchVideo(post);
+        const name = `tiktok-${(post.handle || "video").replace(/[^A-Za-z0-9._-]/g, "")}-${post.id || job.id}.mp4`;
+        await replyWithVideo(this.env, where, bytes, name, caption);
+        return "video posted";
+      } catch (e) {
+        const msg = String((e && e.message) || e);
+        if (/^Slack/.test(msg)) throw e;
+        await replyText(this.env, where, caption + "\n\n(Couldn't attach the video: " + msg + ")");
+        return "caption posted, no video";
+      }
+    } catch (e) {
+      return "failed: " + String((e && e.message) || e);
     }
   }
 
