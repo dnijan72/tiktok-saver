@@ -48,6 +48,6 @@ ${RULES}`;
 
 export function creditLine(instagram, tiktokHandle) {
   if (instagram) return "🎥: @" + instagram;
-  if (tiktokHandle) return "🎥: @" + tiktokHandle + " on TikTok";
+  if (tiktokHandle) return "🎥: tt/" + tiktokHandle;
   return "";
 }

@@ -35,11 +35,30 @@ function normalizeLink(link) {
   }
 }
 
-// A handle typed by Dylan: "@name", "name" or an instagram.com link.
+// Pull an Instagram handle out of anything Dylan pastes: a bare "@name" or "name", an
+// instagram.com link, or a whole text message ("hey it's @dee.shoots on insta, thanks!").
 export function manualInstagram(value) {
-  const v = String(value || "").trim();
+  const v = String(value || "").replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1").trim();
   if (!v) return null;
-  return igFromText(v) || clean(v.replace(/^@/, "").split(/[/?\s]/)[0]);
+  const fromText = igFromText(v);
+  if (fromText) return fromText;
+  // "@handle" anywhere, skipping emails (name@site.com) and TikTok profile links (tiktok.com/@name).
+  for (const m of v.matchAll(/(^|[^A-Za-z0-9._/@])@([A-Za-z0-9._]{2,30})/g)) {
+    const before = v.slice(Math.max(0, m.index - 12), m.index + m[1].length).toLowerCase();
+    if (/tiktok\.com\/?$/.test(before)) continue;
+    const h = clean(m[2]);
+    if (h) return h;
+  }
+  // A single word on its own is taken as the handle.
+  if (!/\s/.test(v) && !/^https?:/i.test(v)) return clean(v.replace(/^@/, "").split(/[/?]/)[0]);
+  return null;
+}
+
+// Text around the TikTok link (when a whole message is pasted into the link box).
+export function instagramNearLink(text, link) {
+  const rest = String(text || "").replace(link, " ").replace(/https?:\/\/(?!(?:www\.)?instagram\.com)\S+/g, " ").trim();
+  if (!rest) return null;
+  return igFromText(rest) || (rest.includes("@") ? manualInstagram(rest) : null);
 }
 
 // Returns { handle, source } where source is "tiktok", "bio", "link" or null.

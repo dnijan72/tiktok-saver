@@ -1,12 +1,15 @@
 import { getPost, getProfile } from "./tiktok.js";
-import { findInstagram, manualInstagram } from "./instagram.js";
+import { findInstagram, manualInstagram, instagramNearLink } from "./instagram.js";
+import { extractLink } from "./tiktok.js";
 import { writeCaption, creditLine } from "./caption.js";
 
 // Reads the TikTok, finds the credit and writes the caption. Used by /api/info and by background jobs.
 export async function info(body, env) {
   const post = await getPost(body.url);
   let { signature, bioLink } = post;
-  const manual = manualInstagram(body.instagram);
+  let near = null;
+  try { near = instagramNearLink(body.url, extractLink(body.url)); } catch {}
+  const manual = manualInstagram(body.instagram) || near;
   let ig = manual ? { handle: manual, source: "manual" } : await findInstagram({ signature, bioLink, insId: post.insId });
   if (!ig.handle) {
     // The video page often leaves out the bio link; the profile page has it.

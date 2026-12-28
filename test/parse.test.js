@@ -59,7 +59,7 @@ test("follows a Linktree to find Instagram", async () => {
 
 test("credit line", () => {
   assert.equal(creditLine("ig.person", "tt.person"), "🎥: @ig.person");
-  assert.equal(creditLine(null, "tt.person"), "🎥: @tt.person on TikTok");
+  assert.equal(creditLine(null, "tt.person"), "🎥: tt/tt.person");
 });
 
 test("API needs the access code", async () => {
@@ -123,4 +123,21 @@ test("video download checks for a real mp4 and falls back to the backup", async 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("finds the Instagram handle in a whole pasted message", async () => {
+  const { manualInstagram, instagramNearLink } = await import("../src/instagram.js");
+  assert.equal(manualInstagram("hey! yeah you can use it, my ig is @Dee.Shoots thanks"), "dee.shoots");
+  assert.equal(manualInstagram("Sure go ahead. Tag @nyc_walks please 🙏"), "nyc_walks");
+  assert.equal(manualInstagram("here https://www.instagram.com/real.handle/?igsh=abc"), "real.handle");
+  assert.equal(manualInstagram("insta: bkfoodie"), "bkfoodie");
+  assert.equal(manualInstagram("email me at dee@gmail.com"), null);
+  assert.equal(manualInstagram("yes of course"), null);
+  assert.equal(manualInstagram("dee.shoots"), "dee.shoots");
+  const { extractLink } = await import("../src/tiktok.js");
+  const msg = "Check this <https://www.tiktok.com/@subwaycam/video/7312345678901234567|tiktok.com/@subwaycam/video/7312345678901234567> creator is @subway.cam on IG";
+  const link = extractLink(msg);
+  assert.equal(link, "https://www.tiktok.com/@subwaycam/video/7312345678901234567");
+  assert.equal(instagramNearLink(msg, link), "subway.cam");
+  assert.equal(instagramNearLink("https://www.tiktok.com/@subwaycam/video/7312345678901234567", "https://www.tiktok.com/@subwaycam/video/7312345678901234567"), null);
 });

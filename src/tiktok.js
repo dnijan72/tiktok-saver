@@ -21,7 +21,8 @@ export class UserError extends Error {
 
 // Accept anything the share sheet might hand over: a bare URL, "Check out this video https://vm.tiktok.com/xyz/ ...", etc.
 export function extractLink(input) {
-  const m = String(input || "").match(/https?:\/\/[^\s"'<>]*tiktok\.com\/[^\s"'<>]*/i);
+  // Stops at | and > too, so Slack's <url|label> wrapping is handled.
+  const m = String(input || "").match(/https?:\/\/[^\s"'<>|]*tiktok\.com\/[^\s"'<>|]*/i);
   if (!m) throw new UserError("That doesn't look like a TikTok link.");
   return m[0].replace(/[).,]+$/, "");
 }

@@ -73,7 +73,8 @@ details{font-size:14px;color:var(--muted)}
         <option value="apartmentsnyc">@apartmentsnyc</option>
       </select>
     </div>
-    <input id="igIn" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Their Instagram, if they sent it (optional)">
+    <input id="igIn" type="text" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Their Instagram, or paste their whole text (optional)">
+    <div class="status" id="igHint"></div>
     <input id="note" type="text" placeholder="Optional: what happens in the video">
     <button class="accent" id="go" type="button">Get caption + video</button>
     <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -150,13 +151,25 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
 
   let current={};
   const NL=String.fromCharCode(10);
-  function creditFor(v){
-    v=String(v||"").trim();
-    const i=v.toLowerCase().indexOf("instagram.com/"); if(i>=0) v=v.slice(i+14);
-    v=v.replace(/^@+/,"").split(/[ ?/]/)[0];
-    if(v) return "🎥: @"+v;
-    return current.tiktok?"🎥: @"+current.tiktok+" on TikTok":"";
+  // Same idea as the server: find the Instagram handle in a link, "ig: name", "@name" or a lone word.
+  function handleFrom(v){
+    v=String(v||"").trim(); if(!v) return "";
+    const low=v.toLowerCase(); const i=low.indexOf("instagram.com/");
+    if(i>=0){ const h=v.slice(i+14).split(/[^A-Za-z0-9._]/)[0]; if(h&&!["p","reel","reels","stories","explore"].includes(h.toLowerCase())) return h.toLowerCase(); }
+    let m=v.match(/(?:^|[^a-z])(?:ig|insta|instagram)[ :|/>→➡️👉–—-]+@?([A-Za-z0-9._]{2,30})/i); if(m) return m[1].toLowerCase();
+    m=v.match(/(?:^|[^A-Za-z0-9._/@])@([A-Za-z0-9._]{2,30})/); if(m) return m[1].replace(/[._]+$/,"").toLowerCase();
+    if(!v.includes(" ")&&!low.startsWith("http")) return v.replace(/^@+/,"").split(/[/?]/)[0].toLowerCase();
+    return "";
   }
+  function creditFor(v){
+    const h=handleFrom(v);
+    if(h) return "🎥: @"+h;
+    return current.tiktok?"🎥: tt/"+current.tiktok:"";
+  }
+  $("igIn").addEventListener("input",()=>{
+    const v=$("igIn").value.trim(); const h=handleFrom(v);
+    say($("igHint"),v?(h?"Using @"+h:"No Instagram handle found in that text."):"",v&&!h);
+  });
   $("igEdit").addEventListener("input",()=>{
     const lines=$("caption").value.trimEnd().split(NL);
     while(lines.length&&(lines[lines.length-1].startsWith("🎥:")||!lines[lines.length-1].trim())) lines.pop();
@@ -192,7 +205,7 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
       const j=await r.json();
       if(!j.ok){ if(r.status===401){ $("codeCard").hidden=false; } throw new Error(j.error||"Something went wrong."); }
       try{ history.replaceState(null,"","/?job="+j.job.id); }catch(e){}
-      $("igIn").value=""; $("note").value="";
+      $("igIn").value=""; $("note").value=""; say($("igHint"),"");
       loadRecent(); watch(j.job.id);
     }catch(e){ $("go").disabled=false; say($("status"),e.message,true); }
   };
