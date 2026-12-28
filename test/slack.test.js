@@ -29,7 +29,7 @@ test("turns a #newsroom post into a job, with the Instagram handle if mentioned"
   assert.equal(jobs[0].url, "https://www.tiktok.com/@a/video/1");
   assert.equal(jobs[0].instagram, "dee.shoots");
   assert.equal(jobs[0].source, "slack");
-  assert.equal(jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1>"), {})[0].instagram, "");
+  assert.equal(jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1>"), { SLACK_CHANNEL_ID: "C123" })[0].instagram, "");
   assert.equal(jobsFromEvent(msg("https://www.tiktok.com/@a/video/1", { bot_id: "B1" }), {}).length, 0);
   assert.equal(jobsFromEvent(msg("https://www.tiktok.com/@a/video/1", { subtype: "message_changed" }), {}).length, 0);
   assert.equal(jobsFromEvent(msg("https://www.tiktok.com/@a/video/1"), { SLACK_CHANNEL_ID: "COTHER" }).length, 0);
