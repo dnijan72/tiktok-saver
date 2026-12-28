@@ -24,7 +24,7 @@ test("finds TikTok links in Slack's <url|label> format", () => {
 });
 
 test("turns a #newsroom post into a job, with the Instagram handle if mentioned", () => {
-  const jobs = jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1> creator is @dee.shoots on IG"), {});
+  const jobs = jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1> creator is @dee.shoots on IG"), { SLACK_CHANNEL_ID: "C123" });
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].url, "https://www.tiktok.com/@a/video/1");
   assert.equal(jobs[0].instagram, "dee.shoots");
@@ -37,7 +37,7 @@ test("turns a #newsroom post into a job, with the Instagram handle if mentioned"
 
 test("checks Slack's signature and queues jobs", async () => {
   const created = [];
-  const env = { SLACK_SIGNING_SECRET: SECRET };
+  const env = { SLACK_SIGNING_SECRET: SECRET, SLACK_CHANNEL_ID: "C123" };
   const create = async (i) => { created.push(i); return { id: "j" }; };
   let r = await handleSlack(await req({ type: "url_verification", challenge: "abc" }), env, create);
   assert.equal((await r.json()).challenge, "abc");
@@ -82,8 +82,12 @@ test("uploads the video into the original thread with the caption", async () => 
 });
 
 test("Slack jobs remember the thread to reply in", () => {
-  const j = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "111.222", text: "<https://www.tiktok.com/@a/video/1>" } }, {});
+  const j = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "111.222", text: "<https://www.tiktok.com/@a/video/1>" } }, { SLACK_CHANNEL_ID: "C9" });
   assert.deepEqual(j[0].slack, { channel: "C9", ts: "111.222" });
-  const t = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "333.444", thread_ts: "111.222", text: "<https://www.tiktok.com/@a/video/2>" } }, {});
+  const t = jobsFromEvent({ type: "event_callback", event: { type: "message", channel: "C9", ts: "333.444", thread_ts: "111.222", text: "<https://www.tiktok.com/@a/video/2>" } }, { SLACK_CHANNEL_ID: "C9" });
   assert.deepEqual(t[0].slack, { channel: "C9", ts: "111.222" });
+});
+
+test("paused when no channel is set", () => {
+  assert.equal(jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1>"), {}).length, 0);
 });

@@ -34,7 +34,8 @@ export function jobsFromEvent(payload, env) {
   const ev = payload && payload.event;
   if (!ev || ev.type !== "message") return [];
   if (ev.bot_id || (ev.subtype && !["thread_broadcast", "file_share"].includes(ev.subtype))) return [];
-  if (env.SLACK_CHANNEL_ID && ev.channel !== env.SLACK_CHANNEL_ID) return [];
+  // Only the one channel set in SLACK_CHANNEL_ID. With none set, Slack saving is paused.
+  if (!env.SLACK_CHANNEL_ID || ev.channel !== env.SLACK_CHANNEL_ID) return [];
   const links = tiktokLinks(ev.text);
   if (!links.length) return [];
   let rest = String(ev.text || "").replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1");

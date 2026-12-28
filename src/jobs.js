@@ -90,7 +90,7 @@ export class Jobs extends DurableObject {
       // #newsroom saves are announced by the bot's reply in Slack, so no phone notification for those.
       const fromSlack = job.input && job.input.source === "slack";
       if (!fromSlack || this.env.SLACK_PUSH === "on") await this.notify(job);
-      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN) {
+      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN && this.env.SLACK_CHANNEL_ID && job.input.slack.channel === this.env.SLACK_CHANNEL_ID) {
         job.slackReply = await this.replyInSlack(job);
         await this.ctx.storage.put("job:" + id, job);
       }
