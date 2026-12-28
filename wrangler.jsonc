@@ -3,6 +3,8 @@
   "main": "src/worker.js",
   "workers_dev": true,
   "preview_urls": false,
+  // Keep variables added in the Cloudflare dashboard when GitHub deploys run.
+  "keep_vars": true,
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
