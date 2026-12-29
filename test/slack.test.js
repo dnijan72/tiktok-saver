@@ -91,3 +91,14 @@ test("Slack jobs remember the thread to reply in", () => {
 test("paused when no channel is set", () => {
   assert.equal(jobsFromEvent(msg("<https://www.tiktok.com/@a/video/1>"), {}).length, 0);
 });
+
+test("does nothing for links or checks when switched off", async () => {
+  const env = { SLACK_SIGNING_SECRET: SECRET, SLACK_CHANNEL_ID: "C123", SLACK_VIDEOS_CHANNEL_ID: "CVID" };
+  const link = msg("<https://www.tiktok.com/@a/video/1>");
+  const check = { type: "event_callback", event: { type: "reaction_added", user: "U1", reaction: "white_check_mark", item: { type: "message", channel: "CVID", ts: "1.1" } } };
+  for (const [SLACK_BOT, count] of [[undefined, 2], ["off", 0]]) {
+    const created = [];
+    for (const p of [link, check]) assert.equal((await handleSlack(await req(p), { ...env, SLACK_BOT }, async (i) => created.push(i))).status, 200);
+    assert.equal(created.length, count);
+  }
+});

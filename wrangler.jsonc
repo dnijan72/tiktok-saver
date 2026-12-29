@@ -8,7 +8,8 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   // #newsroom-videos: a ✅ there sends the video and caption back in the thread.
-  "vars": { "SLACK_VIDEOS_CHANNEL_ID": "C0D0AHWNJ87" },
+  // SLACK_BOT "off" stops every Slack reaction and reply. Remove it to turn the bot back on.
+  "vars": { "SLACK_VIDEOS_CHANNEL_ID": "C0D0AHWNJ87", "SLACK_BOT": "off" },
   "observability": { "enabled": true },
   // Pull request previews. They get their own empty storage and no secrets, so they can't post to Slack.
   "previews": { "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "Jobs" }] }, "media": { "binding": "MEDIA" }, "ai": { "binding": "AI" } },

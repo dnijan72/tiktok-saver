@@ -112,6 +112,8 @@ export async function handleSlack(request, env, createJob) {
   // Slack resends an event if we were slow; the first delivery already queued it.
   if (request.headers.get("x-slack-retry-num")) return new Response("ok");
   if (payload.type !== "event_callback") return new Response("ok");
+  // Switched off: take the event and do nothing, in every channel.
+  if (env.SLACK_BOT === "off") return new Response("ok");
 
   const check = checkFromEvent(payload, env);
   if (check) await createJob({ source: "slack", account: env.SLACK_ACCOUNT || "newyorkers", note: "", check, slack: check });
