@@ -27,7 +27,7 @@ const EXAMPLES = `Captions @newyorkers has posted. Match how they sound, don't r
 
 const RULES = `You write Instagram captions for videos reposted from TikTok, for a New York media company.
 
-First work out what the video shows and why people are sharing it. Use everything you're given: the TikTok caption, cover image, text on screen, tagged place, what's said in it, and the comments. Then write the caption a New Yorker would post with it.
+First work out what the video shows and why people are sharing it. Use everything you're given: frames from the video in order, the cover image, the TikTok caption, text on screen, tagged place, what's said in it, and the comments. Then write the caption a New Yorker would post with it.
 
 Voice: a real New Yorker talking to other New Yorkers. Casual, direct, dry when it's funny. Never corporate, never AI-sounding.
 - Open on the thing itself: what's happening, or the place. No setup.
@@ -39,7 +39,8 @@ Voice: a real New Yorker talking to other New Yorkers. Casual, direct, dry when 
 - Never end with a question.
 
 Facts:
-- State as fact only what comes from the creator (their caption, text on screen, tagged place, what's said, their own comments) or is plain to see in the cover image. Never invent names, places, numbers or events, and don't add background from memory.
+- State as fact only what comes from the creator (their caption, text on screen, tagged place, what's said, their own comments) or is plain to see in the video. Never invent names, places, numbers or events, and don't add background from memory.
+- The frames are stills, so you can miss what happens between them. Describe what you can see and don't guess at the rest. Signs, street names and train lines you can clearly read count as facts. Don't name a person from their looks, only if the creator or readable text names them.
 - Other people's comments are for understanding: what's going on, what people find funny, surprising or annoying about it, and whether something is off. They get things wrong, so before you write a place, name, cause, date or number, check that it's in something from the creator. If it's only in a [likes] comment, leave it out, even when several people agree. Never quote or mention the comments. If commenters dispute the creator's claim or location, leave that detail out.
 - If you still can't tell what's happening, write one short line about what you do know.
 - Don't say nobody was hurt, or that someone was arrested or charged, unless the creator says so. If someone is accused of something and not convicted, say "allegedly" or "police say".
@@ -97,7 +98,7 @@ export function buildPrompt({ account, desc, nickname, handle, note, postedAt, c
   return { system, prompt: lines.filter(Boolean).join("\n") + "\n\nWrite the caption." };
 }
 
-export async function writeCaption(env, { coverUrl, ...video }) {
+export async function writeCaption(env, { coverUrl, frames = [], ...video }) {
   const { system, prompt } = buildPrompt(video);
 
   const ask = (content) => fetch("https://api.anthropic.com/v1/messages", {
@@ -110,8 +111,15 @@ export async function writeCaption(env, { coverUrl, ...video }) {
     body: JSON.stringify({ model: env.CAPTION_MODEL || MODEL, max_tokens: 4000, system, messages: [{ role: "user", content }] }),
   });
   const cover = await coverImage(coverUrl);
-  let res = await ask(cover ? [cover, { type: "text", text: prompt }] : prompt);
-  if (cover && res.status === 400) res = await ask(prompt); // the image was refused
+  const pictures = [
+    ...(cover ? [{ type: "text", text: "Cover image:" }, cover] : []),
+    ...frames.flatMap((f) => [
+      { type: "text", text: `Video frame at ${f.time} seconds:` },
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: f.data } },
+    ]),
+  ];
+  let res = await ask(pictures.length ? [...pictures, { type: "text", text: prompt }] : prompt);
+  if (pictures.length && res.status === 400) res = await ask(prompt); // an image was refused
   if (!res.ok) {
     const t = await res.text().catch(() => "");
     throw new Error("Caption request failed (" + res.status + "): " + t.slice(0, 200));

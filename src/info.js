@@ -3,6 +3,7 @@ import { findInstagram, manualInstagram, instagramNearLink } from "./instagram.j
 import { extractLink } from "./tiktok.js";
 import { writeCaption, creditLine } from "./caption.js";
 import { readContext } from "./context.js";
+import { watchVideo } from "./watch.js";
 
 // Reads the TikTok, finds the credit and writes the caption. Used by /api/info and by background jobs.
 export async function info(body, env) {
@@ -29,8 +30,10 @@ export async function info(body, env) {
   } else if (env.ANTHROPIC_API_KEY) {
     try {
       const context = await readContext(post);
-      captionUsed = { onScreen: context.onScreen.length, place: !!context.place, speech: !!context.speech, comments: context.comments.length };
-      caption = await writeCaption(env, { context, account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note, coverUrl: post.coverUrl, postedAt: post.postedAt });
+      const seen = await watchVideo(env, post, { needSpeech: !context.speech });
+      context.speech = context.speech || seen.speech;
+      captionUsed = { frames: seen.frames.length, watchError: seen.error, onScreen: context.onScreen.length, place: !!context.place, speech: !!context.speech, comments: context.comments.length };
+      caption = await writeCaption(env, { context, frames: seen.frames, account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note, coverUrl: post.coverUrl, postedAt: post.postedAt });
     } catch (e) {
       captionError = String(e.message || e);
     }
