@@ -118,6 +118,7 @@ export class Jobs extends DurableObject {
     const kept = Object.entries(checks).sort((a, b) => b[1] - a[1]).slice(0, 300);
     await this.ctx.storage.put("checks", Object.fromEntries(kept));
     const { check, ...input } = job.input;
+    if (found.fromInstinct) input.skipCaption = true; // video and credit only
     job.input = { ...input, url: fresh[0].url, instagram: found.instagram, checkKey: fresh[0].key };
     // More than one link in the message: each gets its own job.
     for (const l of fresh.slice(1)) await this.create({ ...input, url: l.url, instagram: "", checkKey: l.key });

@@ -5,6 +5,10 @@ import { manualInstagram } from "./instagram.js";
 
 const enc = new TextEncoder();
 
+// Instinct writes the captions for the videos it posts. Its posts carry Benji's user id,
+// so the app id is the only thing that sets them apart from ones Benji posts by hand.
+const INSTINCT_APP_ID = "A0AB2JKV29L";
+
 function hex(buf) {
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
@@ -53,7 +57,7 @@ export function checkFromEvent(payload, env) {
 }
 
 // Reads the checked message and its thread. The ✅ can sit on the link itself or on a reply under it.
-// Returns { ts, links, instagram }: ts is the top message, instagram the newest handle a person gave.
+// Returns { ts, links, instagram, fromInstinct }: ts is the top message, instagram the newest handle a person gave.
 export async function readChecked(env, where, fetchImpl = fetch) {
   const replies = async (ts) => {
     const messages = [];
@@ -77,7 +81,7 @@ export async function readChecked(env, where, fetchImpl = fetch) {
     const people = messages.filter((m) => m !== root && !m.bot_id).reverse();
     for (const m of [...people, root]) if ((instagram = instagramFromSlack(m.text))) break;
   }
-  return { ts, links, instagram };
+  return { ts, links, instagram, fromInstinct: root.app_id === INSTINCT_APP_ID };
 }
 
 // Turns one Slack event into job inputs (empty when it isn't a new message with a TikTok link).

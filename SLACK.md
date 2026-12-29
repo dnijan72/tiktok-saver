@@ -52,7 +52,7 @@ In #newsroom: `/invite @TikTok Saver`
 
 ## 5. #newsroom-videos
 Links posted there wait for a ✅ from anyone on the team (the creator said yes). The bot then replies in that
-thread with the video, caption, and credit. An Instagram handle written in the thread wins over the TikTok bio.
+thread with the video, caption, and credit. An Instagram handle written in the thread wins over the TikTok bio. For videos posted by the Instinct app, the reply is only the video and credit, because Instinct writes those captions.
 The channel is set by `SLACK_VIDEOS_CHANNEL_ID` in `wrangler.jsonc`. If something fails, take the ✅ off and add it again.
 
 Check: `GET /api/health` shows `"slack": true`.

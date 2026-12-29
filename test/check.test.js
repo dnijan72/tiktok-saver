@@ -41,7 +41,14 @@ test("a ✅ on a reply finds the link on top and the newest handle a person gave
     const ts = init.body.get("ts");
     return new Response(JSON.stringify({ ok: true, messages: ts === "1.1" ? thread : thread.filter((m) => m.ts === ts) }));
   };
-  assert.deepEqual(await readChecked(env, { channel: "CVID", ts: "2.2" }, fake), { ts: "1.1", links: [LINK.slice(1, -1)], instagram: "new.one" });
+  assert.deepEqual(await readChecked(env, { channel: "CVID", ts: "2.2" }, fake), { ts: "1.1", links: [LINK.slice(1, -1)], instagram: "new.one", fromInstinct: false });
+});
+
+test("Instinct's posts are told apart from Benji's by app, not by user", async () => {
+  const read = (root) => readChecked(env, { channel: "CVID", ts: "1.1" }, async () => new Response(JSON.stringify({ ok: true, messages: [{ ts: "1.1", user: "UBENJI", text: LINK, ...root }] })));
+  assert.equal((await read({ bot_id: "B0D0NR5CAQ6", app_id: "A0AB2JKV29L" })).fromInstinct, true);
+  assert.equal((await read({})).fromInstinct, false);
+  assert.equal((await read({ bot_id: "B1", app_id: "AOTHER" })).fromInstinct, false);
 });
 
 test("tells Claude whether the video is from today, New York time", () => {
