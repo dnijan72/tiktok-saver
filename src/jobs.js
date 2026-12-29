@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { info } from "./info.js";
 import { makeVapidKeys, sendPush } from "./push.js";
 import { getPost, fetchVideo } from "./tiktok.js";
-import { replyWithVideo, replyText, readChecked } from "./slack.js";
+import { replyWithVideo, replyText, readChecked, askForPreview } from "./slack.js";
 
 const KEEP_JOBS = 40;
 
@@ -144,7 +144,10 @@ export class Jobs extends DurableObject {
         const post = await getPost(job.input.url);
         const bytes = await fetchVideo(post);
         const name = `tiktok-${(post.handle || "video").replace(/[^A-Za-z0-9._-]/g, "")}-${post.id || job.id}.mp4`;
-        await replyWithVideo(this.env, where, bytes, name, caption);
+        const sent = await replyWithVideo(this.env, where, bytes, name, caption);
+        // The video is already in the thread, so a failed request never counts as a failed reply.
+        const fileId = sent && sent.files && sent.files[0] && sent.files[0].id;
+        job.previewAsk = await askForPreview(this.env, where, { fileId, caption: r.caption, account: job.input.account }).catch((e) => "failed: " + String((e && e.message) || e));
         return "video posted";
       } catch (e) {
         const msg = String((e && e.message) || e);

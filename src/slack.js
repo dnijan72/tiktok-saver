@@ -155,3 +155,33 @@ export async function replyWithVideo(env, where, bytes, filename, caption, fetch
     initial_comment: caption,
   }, fetchImpl);
 }
+
+// The Slack message that carries an uploaded file. Slack shares uploads a moment after the
+// upload call returns, so this looks a few times. Returns its ts, or "" if it never shows up.
+async function messageWithFile(env, where, fileId, fetchImpl, wait) {
+  for (let i = 0; i < 6; i++) {
+    if (i) await wait(2000);
+    let cursor = "";
+    for (let page = 0; page < 5; page++) {
+      const j = await slackApi(env, "conversations.replies", new URLSearchParams({ channel: where.channel, ts: where.ts, limit: "100", ...(cursor && { cursor }) }), fetchImpl);
+      const m = (j.messages || []).find((x) => (x.files || []).some((f) => f.id === fileId));
+      if (m) return m.ts;
+      cursor = (j.response_metadata && j.response_metadata.next_cursor) || "";
+      if (!cursor) break;
+    }
+  }
+  return "";
+}
+
+// #newsroom-videos only: tag Instinct (SLACK_PREVIEW_TAG) under the finished video and ask it to
+// add the post to Preview. Call it only after the video was posted. Returns what happened.
+export async function askForPreview(env, where, { fileId, caption, account }, fetchImpl = fetch, wait = (ms) => new Promise((r) => setTimeout(r, ms))) {
+  const tag = String(env.SLACK_PREVIEW_TAG || "").trim();
+  if (!tag || !env.SLACK_VIDEOS_CHANNEL_ID || where.channel !== env.SLACK_VIDEOS_CHANNEL_ID) return "off";
+  if (!fileId || !caption) return "not asked: no caption";
+  const ts = await messageWithFile(env, where, fileId, fetchImpl, wait);
+  if (!ts) return "not asked: the video never showed up in the thread";
+  const { permalink } = await slackApi(env, "chat.getPermalink", new URLSearchParams({ channel: where.channel, message_ts: ts }), fetchImpl);
+  await replyText(env, where, `<@${tag}> Please add this video to Preview as a draft for @${account || "newyorkers"}: ${permalink}\nUse the mp4 in that message, and its full text as the caption, including the 🎥 credit line. Don't schedule or publish it.`, fetchImpl);
+  return "asked";
+}

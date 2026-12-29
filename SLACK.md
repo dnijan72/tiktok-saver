@@ -55,4 +55,8 @@ Links posted there wait for a ✅ from anyone on the team (the creator said yes)
 thread with the video, caption, and credit. An Instagram handle written in the thread wins over the TikTok bio.
 The channel is set by `SLACK_VIDEOS_CHANNEL_ID` in `wrangler.jsonc`. If something fails, take the ✅ off and add it again.
 
+Under each finished video, the bot also tags Instinct (`SLACK_PREVIEW_TAG` in `wrangler.jsonc`, a Slack member ID) and
+asks it to add the video to Preview as a draft. Instinct has to be in the channel: `/invite @Instinct`. Nothing is
+asked when the video or the caption failed. Set the ID to `""` to turn this off.
+
 Check: `GET /api/health` shows `"slack": true`.
