@@ -1,5 +1,7 @@
 # Slack: auto-save TikToks posted in #newsroom
 
+**Switched off since 2026-12-29** by `"SLACK_BOT": "off"` in `wrangler.jsonc`. Remove that line's setting and push to turn it back on.
+
 When someone posts a TikTok link in #newsroom, TikTok Saver starts a job for it (caption + credit,
 Instagram handle taken from the message if it's mentioned) and sends Dylan a push notification.
 The bot only reads channels it's invited to. With `SLACK_BOT_TOKEN` set, it replies in the post's thread with the saved video and the caption.

@@ -96,7 +96,7 @@ export class Jobs extends DurableObject {
       // #newsroom saves are announced by the bot's reply in Slack, so no phone notification for those.
       const fromSlack = job.input && job.input.source === "slack";
       if (!fromSlack || this.env.SLACK_PUSH === "on") await this.notify(job);
-      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN && [this.env.SLACK_CHANNEL_ID, this.env.SLACK_VIDEOS_CHANNEL_ID].filter(Boolean).includes(job.input.slack.channel)) {
+      if (job.input && job.input.slack && this.env.SLACK_BOT !== "off" && this.env.SLACK_BOT_TOKEN && [this.env.SLACK_CHANNEL_ID, this.env.SLACK_VIDEOS_CHANNEL_ID].filter(Boolean).includes(job.input.slack.channel)) {
         job.slackReply = await this.replyInSlack(job);
         await this.ctx.storage.put("job:" + id, job);
         // Anything short of a posted video can be tried again by re-adding the ✅.
