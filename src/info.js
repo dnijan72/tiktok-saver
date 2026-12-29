@@ -26,7 +26,7 @@ export async function info(body, env) {
     // Claude wrote the caption in chat; only the video and credit are needed.
   } else if (env.ANTHROPIC_API_KEY) {
     try {
-      caption = await writeCaption(env, { account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note });
+      caption = await writeCaption(env, { account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note, coverUrl: post.coverUrl, postedAt: post.postedAt });
     } catch (e) {
       captionError = String(e.message || e);
     }

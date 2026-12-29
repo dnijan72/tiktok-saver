@@ -23,12 +23,14 @@ oauth_config:
       - groups:history
       - chat:write
       - files:write
+      - reactions:read
 settings:
   event_subscriptions:
     request_url: https://tiktok-saver.dnijankin.workers.dev/slack/events
     bot_events:
       - message.channels
       - message.groups
+      - reaction_added
   org_deploy_enabled: false
   socket_mode_enabled: false
   token_rotation_enabled: false
@@ -47,5 +49,10 @@ Cloudflare → add Secret `SLACK_BOT_TOKEN`. After adding scopes to an existing 
 
 ## 4. Invite the bot to the channel
 In #newsroom: `/invite @TikTok Saver`
+
+## 5. #newsroom-videos
+Links posted there wait for a ✅ from anyone on the team (the creator said yes). The bot then replies in that
+thread with the video, caption, and credit. An Instagram handle written in the thread wins over the TikTok bio.
+The channel is set by `SLACK_VIDEOS_CHANNEL_ID` in `wrangler.jsonc`. If something fails, take the ✅ off and add it again.
 
 Check: `GET /api/health` shows `"slack": true`.

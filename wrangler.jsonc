@@ -7,6 +7,8 @@
   "keep_vars": true,
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
+  // #newsroom-videos: a ✅ there sends the video and caption back in the thread.
+  "vars": { "SLACK_VIDEOS_CHANNEL_ID": "C0D0AHWNJ87" },
   "observability": { "enabled": true },
   "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "Jobs" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Jobs"] }]
