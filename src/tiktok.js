@@ -1,6 +1,8 @@
 // Everything that talks to TikTok: resolve a share link, read the video page,
 // pull out the video file, the caption and the creator, and stream the mp4.
 
+import { pageContext } from "./context.js";
+
 export const UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 const DESKTOP_UA =
@@ -179,6 +181,7 @@ export async function getPost(input) {
         videoUrls: videoUrlsFromItem(item),
         coverUrl: (item.video && (item.video.originCover || item.video.cover)) || "",
         postedAt: Number(item.createTime) * 1000 || 0,
+        ...pageContext(item),
         cookies: cookieString(res),
         via: "tiktok",
       };

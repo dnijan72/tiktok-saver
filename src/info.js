@@ -2,6 +2,7 @@ import { getPost, getProfile } from "./tiktok.js";
 import { findInstagram, manualInstagram, instagramNearLink } from "./instagram.js";
 import { extractLink } from "./tiktok.js";
 import { writeCaption, creditLine } from "./caption.js";
+import { readContext } from "./context.js";
 
 // Reads the TikTok, finds the credit and writes the caption. Used by /api/info and by background jobs.
 export async function info(body, env) {
@@ -22,11 +23,14 @@ export async function info(body, env) {
 
   let caption = "";
   let captionError = null;
+  let captionUsed = null;
   if (body.skipCaption) {
     // Claude wrote the caption in chat; only the video and credit are needed.
   } else if (env.ANTHROPIC_API_KEY) {
     try {
-      caption = await writeCaption(env, { account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note, coverUrl: post.coverUrl, postedAt: post.postedAt });
+      const context = await readContext(post);
+      captionUsed = { onScreen: context.onScreen.length, place: !!context.place, speech: !!context.speech, comments: context.comments.length };
+      caption = await writeCaption(env, { context, account: body.account, desc: post.desc, nickname: post.nickname, handle: post.handle, note: body.note, coverUrl: post.coverUrl, postedAt: post.postedAt });
     } catch (e) {
       captionError = String(e.message || e);
     }
@@ -50,5 +54,6 @@ export async function info(body, env) {
     via: post.via,
     url: post.url,
     captionError,
+    captionUsed, // what the caption writer had to go on, for debugging weak captions
   };
 }
