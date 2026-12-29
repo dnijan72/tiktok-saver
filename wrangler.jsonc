@@ -11,7 +11,10 @@
   "vars": { "SLACK_VIDEOS_CHANNEL_ID": "C0D0AHWNJ87" },
   "observability": { "enabled": true },
   // Pull request previews. They get their own empty storage and no secrets, so they can't post to Slack.
-  "previews": { "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "Jobs" }] } },
+  "previews": { "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "Jobs" }] }, "media": { "binding": "MEDIA" }, "ai": { "binding": "AI" } },
+  // Still frames and sound from the video, and speech to text, for better captions (src/watch.js).
+  "media": { "binding": "MEDIA" },
+  "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "JOBS", "class_name": "Jobs" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Jobs"] }]
 }

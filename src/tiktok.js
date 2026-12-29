@@ -5,7 +5,7 @@ import { pageContext } from "./context.js";
 
 export const UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
-const DESKTOP_UA =
+export const DESKTOP_UA =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const HTML_HEADERS = {
@@ -102,6 +102,13 @@ export function videoUrlsFromItem(item) {
   return list.filter((u) => !web(u)).concat(list.filter(web)).slice(0, 8);
 }
 
+// The smallest H.264 copy, which is all Cloudflare's frame tool needs (and is sure to read).
+export function watchUrlsFromItem(item) {
+  const rates = ((item && item.video && item.video.bitrateInfo) || []).filter((r) => r && r.CodecType === "h264" && r.PlayAddr);
+  rates.sort((a, b) => (a.Bitrate || 0) - (b.Bitrate || 0));
+  return rates.flatMap((r) => r.PlayAddr.UrlList || []).filter((u) => /^https:/.test(u) && !/\/\/www\.tiktok\.com\//.test(u));
+}
+
 export function videoUrlFromItem(item) {
   return videoUrlsFromItem(item)[0] || null;
 }
@@ -116,7 +123,7 @@ export async function tikwm(url) {
       return { photo: true, desc: d.title || "", handle: d.author && d.author.unique_id, nickname: d.author && d.author.nickname };
     }
     const urls = [abs(d.hdplay), abs(d.play), abs(d.wmplay)].filter(Boolean);
-    return { videoUrl: urls[0], videoUrls: urls, desc: d.title || "", handle: d.author && d.author.unique_id, nickname: d.author && d.author.nickname };
+    return { videoUrl: urls[0], videoUrls: urls, duration: Number(d.duration) || 0, desc: d.title || "", handle: d.author && d.author.unique_id, nickname: d.author && d.author.nickname };
   };
   const errors = [];
   const tries = [
@@ -181,6 +188,8 @@ export async function getPost(input) {
         videoUrls: videoUrlsFromItem(item),
         coverUrl: (item.video && (item.video.originCover || item.video.cover)) || "",
         postedAt: Number(item.createTime) * 1000 || 0,
+        duration: Number(item.video && item.video.duration) || 0,
+        watchUrls: watchUrlsFromItem(item),
         ...pageContext(item),
         cookies: cookieString(res),
         via: "tiktok",
@@ -197,6 +206,7 @@ export async function getPost(input) {
       post = Object.assign({ url, id, signature: "", bioLink: "", cookies: "" }, post || {}, {
         videoUrl: t.videoUrl,
         videoUrls: t.videoUrls,
+        duration: (post && post.duration) || t.duration,
         desc: (post && post.desc) || t.desc,
         handle: (post && post.handle) || t.handle || handleFromUrl(url),
         nickname: (post && post.nickname) || t.nickname || "",
