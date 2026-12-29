@@ -1,5 +1,6 @@
 // Slack Events API: when someone posts a TikTok link in a channel the TikTok Saver bot
 // is in (#newsroom), start a background job for it. The job sends the push notification.
+// In #newsroom-videos (SLACK_VIDEOS_CHANNEL_ID) links are left alone until someone adds a ✅.
 import { manualInstagram } from "./instagram.js";
 
 const enc = new TextEncoder();
@@ -29,6 +30,56 @@ export function tiktokLinks(text) {
   return out.slice(0, 10);
 }
 
+// The Instagram handle in a Slack message, if there is one. Slack's own <@U123> mentions,
+// <#C123> channels and links other than instagram.com don't count.
+export function instagramFromSlack(text) {
+  const t = String(text || "")
+    .replace(/<[@#!][^>]*>/g, " ")
+    .replace(/<mailto:[^>]*>/g, " ")
+    .replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1")
+    .replace(/https?:\/\/(?!(?:www\.)?instagram\.com)\S+/gi, " ");
+  return t.includes("@") || /\b(ig|insta|instagram)\b|instagram\.com/i.test(t) ? manualInstagram(t) || "" : "";
+}
+
+// A ✅ in #newsroom-videos means the creator said yes, so anyone's counts except the bot's own.
+// Returns the message it was put on, or null.
+export function checkFromEvent(payload, env) {
+  const ev = payload && payload.event;
+  if (!ev || ev.type !== "reaction_added" || ev.reaction !== "white_check_mark") return null;
+  const item = ev.item || {};
+  if (!env.SLACK_VIDEOS_CHANNEL_ID || item.type !== "message" || item.channel !== env.SLACK_VIDEOS_CHANNEL_ID || !item.ts) return null;
+  if ((payload.authorizations || []).some((a) => a && a.user_id && a.user_id === ev.user)) return null;
+  return { channel: item.channel, ts: item.ts };
+}
+
+// Reads the checked message and its thread. The ✅ can sit on the link itself or on a reply under it.
+// Returns { ts, links, instagram }: ts is the top message, instagram the newest handle a person gave.
+export async function readChecked(env, where, fetchImpl = fetch) {
+  const replies = async (ts) => {
+    const messages = [];
+    let cursor = "";
+    for (let page = 0; page < 5; page++) {
+      const j = await slackApi(env, "conversations.replies", new URLSearchParams({ channel: where.channel, ts, limit: "100", ...(cursor && { cursor }) }), fetchImpl);
+      messages.push(...(j.messages || []));
+      cursor = (j.response_metadata && j.response_metadata.next_cursor) || "";
+      if (!cursor) break;
+    }
+    return messages;
+  };
+  let messages = await replies(where.ts);
+  const ts = (messages[0] && messages[0].thread_ts) || where.ts;
+  if (ts !== where.ts) messages = await replies(ts);
+  const root = messages.find((m) => m.ts === ts) || messages[0] || {};
+  const links = tiktokLinks(root.text);
+  // Handles only count when it's clear which video they belong to.
+  let instagram = "";
+  if (links.length === 1) {
+    const people = messages.filter((m) => m !== root && !m.bot_id).reverse();
+    for (const m of [...people, root]) if ((instagram = instagramFromSlack(m.text))) break;
+  }
+  return { ts, links, instagram };
+}
+
 // Turns one Slack event into job inputs (empty when it isn't a new message with a TikTok link).
 export function jobsFromEvent(payload, env) {
   const ev = payload && payload.event;
@@ -38,9 +89,7 @@ export function jobsFromEvent(payload, env) {
   if (!env.SLACK_CHANNEL_ID || ev.channel !== env.SLACK_CHANNEL_ID) return [];
   const links = tiktokLinks(ev.text);
   if (!links.length) return [];
-  let rest = String(ev.text || "").replace(/<(https?:[^|>]+)(?:\|[^>]*)?>/g, "$1");
-  for (const l of links) rest = rest.split(l).join(" ");
-  const instagram = rest.includes("@") || /\b(ig|insta|instagram)\b/i.test(rest) ? manualInstagram(rest) || "" : "";
+  const instagram = instagramFromSlack(ev.text);
   const slack = { channel: ev.channel, ts: ev.thread_ts || ev.ts };
   return links.map((url) => ({ url, account: env.SLACK_ACCOUNT || "newyorkers", instagram, source: "slack", note: "", slack }));
 }
@@ -63,6 +112,9 @@ export async function handleSlack(request, env, createJob) {
   // Slack resends an event if we were slow; the first delivery already queued it.
   if (request.headers.get("x-slack-retry-num")) return new Response("ok");
   if (payload.type !== "event_callback") return new Response("ok");
+
+  const check = checkFromEvent(payload, env);
+  if (check) await createJob({ source: "slack", account: env.SLACK_ACCOUNT || "newyorkers", note: "", check, slack: check });
 
   for (const input of jobsFromEvent(payload, env)) {
     await createJob({ ...input, dedupe: true });

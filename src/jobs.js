@@ -2,7 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import { info } from "./info.js";
 import { makeVapidKeys, sendPush } from "./push.js";
 import { getPost, fetchVideo } from "./tiktok.js";
-import { replyWithVideo, replyText } from "./slack.js";
+import { replyWithVideo, replyText, readChecked } from "./slack.js";
 
 const KEEP_JOBS = 40;
 
@@ -36,7 +36,7 @@ export class Jobs extends DurableObject {
       const order = ((await this.ctx.storage.get("order")) || []).slice(0, 20);
       const recent = await this.ctx.storage.get(order.map((id) => "job:" + id));
       for (const j of recent.values()) {
-        if (j && j.input && j.input.url === input.url && Date.now() - j.createdAt < 24 * 3600 * 1000) return this.view(j);
+        if (j && j.input && !j.input.checkKey && j.input.url === input.url && Date.now() - j.createdAt < 24 * 3600 * 1000) return this.view(j);
       }
       delete input.dedupe;
     }
@@ -78,6 +78,12 @@ export class Jobs extends DurableObject {
         job.error = "Timed out. Try again.";
       } else {
         try {
+          if (job.input.check && !(await this.openCheck(job))) {
+            job.status = "skipped"; // this video was already sent back
+            job.finishedAt = Date.now();
+            await this.ctx.storage.put("job:" + id, job);
+            continue;
+          }
           job.result = await info(job.input, this.env);
           job.status = "done";
         } catch (e) {
@@ -90,11 +96,38 @@ export class Jobs extends DurableObject {
       // #newsroom saves are announced by the bot's reply in Slack, so no phone notification for those.
       const fromSlack = job.input && job.input.source === "slack";
       if (!fromSlack || this.env.SLACK_PUSH === "on") await this.notify(job);
-      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN && this.env.SLACK_CHANNEL_ID && job.input.slack.channel === this.env.SLACK_CHANNEL_ID) {
+      if (job.input && job.input.slack && this.env.SLACK_BOT_TOKEN && [this.env.SLACK_CHANNEL_ID, this.env.SLACK_VIDEOS_CHANNEL_ID].filter(Boolean).includes(job.input.slack.channel)) {
         job.slackReply = await this.replyInSlack(job);
         await this.ctx.storage.put("job:" + id, job);
+        // Anything short of a posted video can be tried again by re-adding the ✅.
+        if (job.input.checkKey && job.slackReply !== "video posted") await this.forgetCheck(job.input.checkKey);
       }
     }
+  }
+
+  // Finds the link behind a ✅ and claims it, so a second ✅ on the same video does nothing.
+  async openCheck(job) {
+    const { channel } = job.input.check;
+    const found = await readChecked(this.env, job.input.check);
+    job.input.slack = { channel, ts: found.ts };
+    if (!found.links.length) throw new Error("I don't see a TikTok link here. Put the ✅ on the message with the link.");
+    const checks = (await this.ctx.storage.get("checks")) || {};
+    const fresh = found.links.map((url) => ({ url, key: channel + ":" + found.ts + ":" + url })).filter((l) => !checks[l.key]);
+    if (!fresh.length) return false;
+    for (const l of fresh) checks[l.key] = Date.now();
+    const kept = Object.entries(checks).sort((a, b) => b[1] - a[1]).slice(0, 300);
+    await this.ctx.storage.put("checks", Object.fromEntries(kept));
+    const { check, ...input } = job.input;
+    job.input = { ...input, url: fresh[0].url, instagram: found.instagram, checkKey: fresh[0].key };
+    // More than one link in the message: each gets its own job.
+    for (const l of fresh.slice(1)) await this.create({ ...input, url: l.url, instagram: "", checkKey: l.key });
+    return true;
+  }
+
+  async forgetCheck(key) {
+    const checks = (await this.ctx.storage.get("checks")) || {};
+    delete checks[key];
+    await this.ctx.storage.put("checks", checks);
   }
 
   // Post the video and caption back in the #newsroom thread it came from.

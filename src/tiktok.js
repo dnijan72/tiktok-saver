@@ -177,6 +177,8 @@ export async function getPost(input) {
         bioLink: (a.bioLink && a.bioLink.link) || "",
         videoUrl: videoUrlFromItem(item),
         videoUrls: videoUrlsFromItem(item),
+        coverUrl: (item.video && (item.video.originCover || item.video.cover)) || "",
+        postedAt: Number(item.createTime) * 1000 || 0,
         cookies: cookieString(res),
         via: "tiktok",
       };
