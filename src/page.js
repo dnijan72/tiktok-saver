@@ -85,6 +85,13 @@ details{font-size:14px;color:var(--muted)}
     <button id="notify" type="button">🔔 Turn on notifications</button>
   </div>
 
+  <div class="card" id="driveCard" hidden>
+    <label>Google Drive for Preview</label>
+    <div class="meta" id="driveText">Save every video to a TikTok Saver folder in your Google Drive, so Preview can pick it up (+ then Google Drive).</div>
+    <button id="driveBtn" type="button">Connect Google Drive</button>
+    <details id="driveMore" hidden><summary>Disconnect Google Drive</summary><p><button class="ghost" id="driveOff" type="button">Disconnect</button></p></details>
+  </div>
+
   <div class="card" id="result" hidden>
     <div class="meta" id="meta"></div>
     <label for="igEdit">Instagram credit</label>
@@ -96,6 +103,7 @@ details{font-size:14px;color:var(--muted)}
       <button class="accent" id="save" type="button">Download video</button>
     </div>
     <div class="status" id="saveStatus" role="status" aria-live="polite"></div>
+    <div class="status" id="driveStatus" role="status" aria-live="polite"></div>
     <details id="more"><summary>TikTok caption and bio</summary><p id="raw"></p></details>
   </div>
 
@@ -178,6 +186,14 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
   });
 
   let polling=null;
+  let shownJob=null;
+  function paintDrive(job){
+    const d=job&&job.drive; const el=$("driveStatus");
+    if(!d){ say(el,""); return; }
+    if(d.status==="saving") say(el,"Saving to Google Drive…");
+    else if(d.status==="saved") el.innerHTML='In Google Drive: '+esc(d.folder)+' ✓'+(d.link?' · <a href="'+esc(d.link)+'" target="_blank" rel="noopener" style="color:var(--cyan)">open</a>':'')+'<br>In Preview: tap + then Google Drive.';
+    else say(el,"Google Drive: "+(d.error||"didn't save."),true);
+  }
   async function watch(id){
     clearTimeout(polling);
     try{
@@ -188,10 +204,12 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
         say($("status"),(pushOn()?"Working on it. You can leave the app; you'll get a notification.":"Reading the TikTok and writing the caption…"));
         polling=setTimeout(()=>watch(id),document.hidden?6000:2000); return;
       }
-      $("go").disabled=false; loadRecent();
+      $("go").disabled=false;
       if(job.status==="error") throw new Error(job.error||"Something went wrong.");
-      render(job.result);
-      if(params.get("save")==="1"&&job.result.hasVideo) say($("saveStatus"),"Tap Save video to put it in Photos.");
+      if(shownJob!==id){ shownJob=id; loadRecent(); render(job.result);
+        if(params.get("save")==="1"&&job.result.hasVideo) say($("saveStatus"),"Tap Save video to put it in Photos."); }
+      paintDrive(job);
+      if(job.drive&&job.drive.status==="saving") polling=setTimeout(()=>watch(id),document.hidden?8000:3000);
     }catch(e){ $("go").disabled=false; say($("status"),e.message,true); }
   }
 
@@ -206,7 +224,7 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
       if(!j.ok){ if(r.status===401){ $("codeCard").hidden=false; } throw new Error(j.error||"Something went wrong."); }
       try{ history.replaceState(null,"","/?job="+j.job.id); }catch(e){}
       $("igIn").value=""; $("note").value=""; say($("igHint"),"");
-      loadRecent(); watch(j.job.id);
+      shownJob=null; say($("driveStatus"),""); loadRecent(); watch(j.job.id);
     }catch(e){ $("go").disabled=false; say($("status"),e.message,true); }
   };
 
@@ -220,7 +238,7 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
         const res=job.result||{}; const who=res.instagram?"@"+res.instagram:res.tiktok?"tt/"+res.tiktok:(job.url||"").split("//").pop().replace("www.","").slice(0,32);
         const t=new Date(job.createdAt).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
         b.innerHTML='<span><span class="dot '+esc(job.status)+'"></span><span class="who">'+esc(who)+'</span>'+(job.source==="slack"?' <span class="tag ok">#newsroom</span>':'')+'</span><span class="when">'+esc(t)+'</span>';
-        b.onclick=()=>{ try{ history.replaceState(null,"","/?job="+job.id); }catch(e){} $("result").hidden=true; window.scrollTo(0,0); watch(job.id); };
+        b.onclick=()=>{ try{ history.replaceState(null,"","/?job="+job.id); }catch(e){} $("result").hidden=true; shownJob=null; say($("driveStatus"),""); window.scrollTo(0,0); watch(job.id); };
         box.appendChild(b);
       });
       $("recentCard").hidden=!j.jobs.length;
@@ -260,8 +278,33 @@ if("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catc
     }catch(e){ $("notifyText").textContent=e.message; }
     finally{ $("notify").disabled=false; }
   };
-  paintNotify();
-  $("saveCode").addEventListener("click",()=>{ paintNotify(); loadRecent(); });
+  async function paintDriveCard(){
+    if(!token){ $("driveCard").hidden=true; return; }
+    try{
+      const r=await post("/api/google/status",{}); const j=await r.json(); if(!j.ok) return;
+      $("driveCard").hidden=false;
+      if(!j.setUp){ $("driveText").textContent="Google Drive isn't set up yet: GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET need to be added in Cloudflare."; $("driveBtn").hidden=true; $("driveMore").hidden=true; return; }
+      if(j.connected){
+        $("driveText").textContent="Google Drive is connected ✓ Every save goes into TikTok Saver, under the account you pick (default @newyorkers)."+(j.lastError?" Last problem: "+j.lastError.error:"");
+        $("driveBtn").hidden=true; $("driveMore").hidden=false;
+      }else{
+        $("driveText").textContent="Save every video to a TikTok Saver folder in your Google Drive, so Preview can pick it up (+ then Google Drive).";
+        $("driveBtn").hidden=false; $("driveMore").hidden=true;
+      }
+    }catch(e){}
+  }
+  $("driveBtn").onclick=async()=>{
+    $("driveBtn").disabled=true;
+    try{
+      const r=await post("/api/google/start",{}); const j=await r.json();
+      if(!j.ok) throw new Error(j.error||"Couldn't start Google sign-in.");
+      location.href=j.url;
+    }catch(e){ $("driveText").textContent=e.message; $("driveBtn").disabled=false; }
+  };
+  $("driveOff").onclick=async()=>{ try{ await post("/api/google/disconnect",{}); }catch(e){} paintDriveCard(); };
+
+  paintNotify(); paintDriveCard();
+  $("saveCode").addEventListener("click",()=>{ paintNotify(); paintDriveCard(); loadRecent(); });
 
   $("copy").onclick=async()=>{
     try{ await navigator.clipboard.writeText($("caption").value); $("copy").textContent="Copied ✓"; setTimeout(()=>$("copy").textContent="Copy caption",1500); }

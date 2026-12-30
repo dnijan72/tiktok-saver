@@ -78,12 +78,38 @@ export default {
       return json(await diagnose(url.searchParams.get("url")));
     }
     if (request.method === "GET" && url.pathname === "/api/health") {
-      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN, slack: !!env.SLACK_SIGNING_SECRET, slackReplies: !!env.SLACK_BOT_TOKEN, slackBot: env.SLACK_BOT === "off" ? "off" : "on" });
+      return json({ ok: true, captions: !!env.ANTHROPIC_API_KEY, locked: !!env.ACCESS_TOKEN, slack: !!env.SLACK_SIGNING_SECRET, slackReplies: !!env.SLACK_BOT_TOKEN, slackBot: env.SLACK_BOT === "off" ? "off" : "on", googleSetUp: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) });
+    }
+
+    if (request.method === "GET" && url.pathname === "/google/callback") {
+      const page = (title, text) => new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><body style="font:17px -apple-system,sans-serif;background:#000;color:#fff;padding:32px;max-width:480px;margin:auto"><h2>${title}</h2><p>${text}</p><p><a style="color:#25f4ee" href="/">Back to TikTok Saver</a></p>`, { headers: { "content-type": "text/html; charset=utf-8" } });
+      const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+      if (url.searchParams.get("error")) return page("Not connected", "Google said: " + esc(url.searchParams.get("error")) + ". Nothing was changed.");
+      try {
+        await jobsStub(env).googleFinish(url.searchParams.get("code") || "", url.searchParams.get("state") || "", url.origin);
+        return page("Google Drive connected ✅", "New saves will go into the <b>TikTok Saver</b> folder in your Drive, under <b>@newyorkers</b> (or the account you pick). In Preview, tap + then Google Drive to add them.");
+      } catch (e) {
+        return page("Not connected", esc(e.message || e));
+      }
     }
 
     if (request.method === "GET" && url.pathname === "/api/push-key") {
       if (!env.JOBS) return json({ ok: false, error: "Notifications aren't set up." }, 500);
       return json({ ok: true, key: await jobsStub(env).publicKey() });
+    }
+
+    if (request.method === "POST" && ["/api/google/start", "/api/google/status", "/api/google/disconnect"].includes(url.pathname)) {
+      if (!env.ACCESS_TOKEN) return json({ ok: false, error: "ACCESS_TOKEN isn't set in Cloudflare yet." }, 500);
+      const body = await readBody(request);
+      if (!authorized(request, body, env)) return json({ ok: false, error: "Wrong access code." }, 401);
+      const stub = jobsStub(env);
+      try {
+        if (url.pathname === "/api/google/start") return json({ ok: true, url: await stub.googleStart(url.origin) });
+        if (url.pathname === "/api/google/disconnect") return json({ ok: true, done: await stub.googleDisconnect() });
+        return json({ ok: true, ...(await stub.googleStatus()) });
+      } catch (e) {
+        return json({ ok: false, error: String(e.message || e) }, 400);
+      }
     }
 
     if (request.method === "POST" && ["/api/subscribe", "/api/jobs", "/api/job", "/api/recent"].includes(url.pathname)) {
